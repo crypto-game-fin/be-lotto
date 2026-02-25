@@ -1,0 +1,9 @@
+---
+description: Overview of the technology stack used in this project, including frameworks, libraries, and tools
+globs: 
+---
+- Backend: Node.js with Nest.js
+- Database: Postgress with Typeorm
+- Cache: Redis
+- Communication style: Rabbitmq
+- Authentication: JSON Web Tokens (JWT), Signing Metamask message, Google Auth

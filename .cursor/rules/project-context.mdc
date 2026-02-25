@@ -1,0 +1,46 @@
+---
+description: project context and folder structure
+globs: 
+---
+This is one service of the microservices backend project, every project business code is inside src/folder
+src/  
+├── common/  
+│ ├── config/ // Configuration for project setting
+│ ├── constants/ // Constant values used throughout the application
+│ ├── dtos/ // Data Transfer Objects for data structure definitions
+│ ├── filters/ // response exception filters
+│ ├── guards/ // Authorization guards, Active Status guard, Health guard(which check service health)
+│ ├── middlewares/ // retrieve user from user service and attach user data to the request before process
+│ ├── types/ // Type definitions for TypeScript
+│ └── utils/ // Utility functions and helpers for global use
+├── global/ // Global features and services
+│ ├── custom-cron-job/ // Cronjob configurations
+│ ├── custom-http/ // Http client configurations
+│ ├── custom-type-orm/ // TypeORM of Postgres configurations and entities and repositories
+│ ├── health-check/ // Health check endpoints and logic
+│ ├── redis/ // Redis configurations
+│ └── rmq/ // RabbitMQ configurations
+└── lotto/  
+ ├── controllers/
+│ ├── bet/ // Handle new bet request, Listen to Result Update when Session close
+│ ├── result/ // Manages lottery result retrieval, updates, and scheduling for North, Middle, and South Vietnam lotteries.
+│ └── session/ // Manages lottery session operations, including creating new sessions, retrieving current and latest sessions, and closing sessions based on lottery area status.
+├── services/ // Business logic and service layer
+│ ├── exchange-rate/ // this service support get fiat exchange rate and convert currency
+│ ├── lotto-bet/
+│ ├── lotto-result/
+│ ├── lotto-session/
+│ └── lotto-user/
+└── index.ts
+
+Architech:
+
+- Use CQRS for maintain data consitency
+- Use Message Broker rmq for communication between other service
+- Use Redis for cache
+- Use Typeorm postgres for database
+- Use health check to check if dependencies services is healthy
+
+Pay more attention for lotto modules This module represents the core business logic of the entire service:
+
+

@@ -1,0 +1,163 @@
+stages:
+  - build
+  - deploy
+  - migrate
+
+variables:
+  DOCKER_TLS_CERTDIR: ''
+  DOCKER_DRIVER: overlay2
+
+  APP_PORT: $LOTTO_APP_PORT
+  REDIS_KEY_NAME_BASE: $LOTTO_REDIS_KEY_NAME_BASE
+  DB_NAME: $DB_NAME_LOTTO
+
+  UPDATE_RESULTS_INTERVAL_MINUTES: 10
+
+  MINUTE_TO_CREATE_NEW_SESSION: '0'
+  HOUR_TO_CREATE_NEW_SESSION: '19'
+
+  MINUTE_TO_CLOSE_NORTH_VN: '0'
+  HOUR_TO_CLOSE_NORTH_VN: '18'
+
+  MINUTE_TO_CLOSE_MIDDLE_VN: '0'
+  HOUR_TO_CLOSE_MIDDLE_VN: '17'
+
+  MINUTE_TO_CLOSE_SOUTH_VN: '0'
+  HOUR_TO_CLOSE_SOUTH_VN: '16'
+
+  MINUTE_TO_UPDATE_NORTH_RESULTS: '35'
+  HOUR_TO_UPDATE_NORTH_RESULTS: '18'
+
+  MINUTE_TO_UPDATE_MIDDLE_RESULTS: '35'
+  HOUR_TO_UPDATE_MIDDLE_RESULTS: '17'
+
+  MINUTE_TO_UPDATE_SOUTH_RESULTS: '35'
+  HOUR_TO_UPDATE_SOUTH_RESULTS: '16'
+
+  HTTP_TIMEOUT: 10000
+  HTTP_MAX_REDIRECTS: 5
+
+  DB_PORT: 5432
+
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+
+  RMQ_MAINTAIN_PERIOD: 10
+  RMQ_MESSAGE_EXPIRATION: 10
+  RMQ_HOST: rabbitmq
+  RMQ_PORT: 5672
+
+  CREDITS_PATH: credit-service
+
+image: docker:27.0.3
+
+services:
+  - name: docker:27.0.3-dind
+    alias: docker
+
+build:
+  stage: build
+  image: alpine:latest
+  before_script:
+    - apk update
+    - apk add --no-cache docker
+  script:
+    - echo $GITLAB_ACCESS_TOKEN | docker login $GITLAB_REGISTRY --username gitlab-ci-token --password-stdin
+    - docker build --file Dockerfile -t $GITLAB_REGISTRY/$LOTTO_DOCKER_IMAGE:$LOTTO_PIPELINE_NUMBER .
+    - docker tag $GITLAB_REGISTRY/$LOTTO_DOCKER_IMAGE:$LOTTO_PIPELINE_NUMBER $GITLAB_REGISTRY/$LOTTO_DOCKER_IMAGE:$LOTTO_PIPELINE_NUMBER
+    - docker push $GITLAB_REGISTRY/$LOTTO_DOCKER_IMAGE:$LOTTO_PIPELINE_NUMBER
+  after_script:
+    - rm -rf /usr/local/share/.cache
+    - rm -rf /tmp/*                   
+  tags:
+    - be2
+
+deploy:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk update
+    - apk add --no-cache openssh-client
+  script:
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIV_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -p $SSH_PORT $SSH_HOST >> ~/.ssh/known_hosts
+    - >
+      ssh -i ~/.ssh/id_rsa -p $SSH_PORT -T -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST "
+      cd /var/$SSH_DEPLOY_DIR &&
+      echo $GITLAB_ACCESS_TOKEN | docker login $GITLAB_REGISTRY --username gitlab-ci-token --password-stdin &&
+
+      export GITLAB_REGISTRY=$GITLAB_REGISTRY &&
+      export LOTTO_DOCKER_IMAGE=$LOTTO_DOCKER_IMAGE &&
+      export LOTTO_PIPELINE_NUMBER=$LOTTO_PIPELINE_NUMBER &&
+      export DOMAIN=$DOMAIN &&
+      
+      export APP_PORT=$APP_PORT && 
+      export HTTP_TIMEOUT=$HTTP_TIMEOUT && 
+      export HTTP_MAX_REDIRECTS=$HTTP_MAX_REDIRECTS && 
+
+      export DB_NAME=$DB_NAME && 
+      export DB_HOST=$DB_HOST && 
+      export DB_PORT=$DB_PORT && 
+      export DB_USER=$DB_USER && 
+      export DB_PASS=$DB_PASS && 
+
+      export REDIS_PORT=$REDIS_PORT && 
+      export REDIS_PASSWORD=$REDIS_PASSWORD && 
+      export REDIS_KEY_NAME_BASE=$REDIS_KEY_NAME_BASE && 
+
+      export RMQ_MAINTAIN_PERIOD=$RMQ_MAINTAIN_PERIOD && 
+      export RMQ_MESSAGE_EXPIRATION=$RMQ_MESSAGE_EXPIRATION && 
+      export RMQ_PORT=$RMQ_PORT && 
+      export RMQ_USER=$RMQ_USER && 
+      export RMQ_PASSWORD=$RMQ_PASSWORD && 
+
+      export CREDITS_APP_PORT=$CREDITS_APP_PORT &&
+      export CREDITS_PATH=$CREDITS_PATH &&
+
+      export MINUTE_TO_CREATE_NEW_SESSION=$MINUTE_TO_CREATE_NEW_SESSION && 
+      export HOUR_TO_CREATE_NEW_SESSION=$HOUR_TO_CREATE_NEW_SESSION && 
+      export MINUTE_TO_CLOSE_NORTH_VN=$MINUTE_TO_CLOSE_NORTH_VN && 
+      export HOUR_TO_CLOSE_NORTH_VN=$HOUR_TO_CLOSE_NORTH_VN && 
+      export MINUTE_TO_CLOSE_MIDDLE_VN=$MINUTE_TO_CLOSE_MIDDLE_VN && 
+      export HOUR_TO_CLOSE_MIDDLE_VN=$HOUR_TO_CLOSE_MIDDLE_VN && 
+      export MINUTE_TO_CLOSE_SOUTH_VN=$MINUTE_TO_CLOSE_SOUTH_VN && 
+      export HOUR_TO_CLOSE_SOUTH_VN=$HOUR_TO_CLOSE_SOUTH_VN && 
+      export UPDATE_RESULTS_INTERVAL_MINUTES=$UPDATE_RESULTS_INTERVAL_MINUTES && 
+      export MINUTE_TO_UPDATE_NORTH_RESULTS=$MINUTE_TO_UPDATE_NORTH_RESULTS && 
+      export HOUR_TO_UPDATE_NORTH_RESULTS=$HOUR_TO_UPDATE_NORTH_RESULTS && 
+      export MINUTE_TO_UPDATE_MIDDLE_RESULTS=$MINUTE_TO_UPDATE_MIDDLE_RESULTS && 
+      export HOUR_TO_UPDATE_MIDDLE_RESULTS=$HOUR_TO_UPDATE_MIDDLE_RESULTS && 
+      export MINUTE_TO_UPDATE_SOUTH_RESULTS=$MINUTE_TO_UPDATE_SOUTH_RESULTS && 
+      export HOUR_TO_UPDATE_SOUTH_RESULTS=$HOUR_TO_UPDATE_SOUTH_RESULTS && 
+
+      export LOTTO_CONTAINER_NAME=$LOTTO_CONTAINER_NAME &&
+      export BUILD_DATASOURCE_PATH_LOTTO=$BUILD_DATASOURCE_PATH_LOTTO &&
+
+      docker-compose -f docker-compose.prod.lotto.yml pull && 
+      docker-compose -f docker-compose.prod.lotto.yml up -d --force-recreate &&
+      echo 'Lotto container started version ${LOTTO_PIPELINE_NUMBER}' "
+  environment:
+    name: staging
+  tags:
+    - be2
+
+# migrate:
+#   stage: migrate
+#   image: alpine:latest
+#   before_script:
+#     - apk update
+#     - apk add --no-cache openssh-client
+#   script:
+#     - mkdir -p ~/.ssh
+#     - echo "$SSH_PRIV_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+#     - chmod 600 ~/.ssh/id_rsa
+#     - ssh-keyscan -p $SSH_PORT $SSH_HOST >> ~/.ssh/known_hosts
+#     - >
+#       ssh -i ~/.ssh/id_rsa -p $SSH_PORT -T -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST "
+#       cd /var/$SSH_DEPLOY_DIR &&
+#       docker exec $LOTTO_CONTAINER_NAME bash -c 'npx typeorm migration:run -d \$BUILD_DATASOURCE_PATH_LOTTO' &&
+#       docker restart $LOTTO_CONTAINER_NAME"
+#   tags:
+#     - be2
